@@ -10,6 +10,10 @@ Run the app bundle:
 ./script/build_and_run.sh
 ```
 
+Local builds are named **AirTranslate Dev** and saved as `dist/AirTranslate Dev.app`.
+Release packaging keeps the name **AirTranslate**. Quit the development app before rebuilding it.
+To package the development app without launching it, use `./script/build_and_run.sh --build`.
+
 Build and verify launch:
 
 ```bash

@@ -6,6 +6,7 @@ BUILD_CONFIGURATION="${BUILD_CONFIGURATION:-debug}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$ROOT_DIR/script"
+export APP_NAME="${APP_NAME:-AirTranslate Dev}"
 # shellcheck source=app_metadata.sh
 source "$SCRIPT_DIR/app_metadata.sh"
 DIST_DIR="$ROOT_DIR/dist"
@@ -33,7 +34,7 @@ if /usr/bin/pgrep -x "$APP_NAME" >/dev/null 2>&1; then
 fi
 
 swift build -c "$BUILD_CONFIGURATION"
-BUILD_BINARY="$(swift build -c "$BUILD_CONFIGURATION" --show-bin-path)/$APP_NAME"
+BUILD_BINARY="$(swift build -c "$BUILD_CONFIGURATION" --show-bin-path)/AirTranslate"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS"
@@ -97,6 +98,8 @@ case "$MODE" in
   run)
     open_app
     ;;
+  --build|build)
+    ;;
   --debug|debug)
     lldb -- "$APP_BINARY"
     ;;
@@ -114,7 +117,7 @@ case "$MODE" in
     verify_running_app
     ;;
   *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--reset-permissions]" >&2
+    echo "usage: $0 [run|--build|--debug|--logs|--telemetry|--verify|--reset-permissions]" >&2
     exit 2
     ;;
 esac

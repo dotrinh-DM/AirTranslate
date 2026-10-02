@@ -12,7 +12,7 @@ struct AirTranslateApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("AirTranslate", id: AirTranslateWindowID.main) {
+        WindowGroup(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AirTranslate", id: AirTranslateWindowID.main) {
             ContentView(session: session)
                 .frame(
                     minWidth: AirTranslateDesign.mainWindowMinimumWidth,

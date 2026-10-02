@@ -353,7 +353,7 @@ struct ConsoleBarView: View {
         Menu {
             if !usesAutomaticSource {
                 Picker(AppText.from, selection: sourceLanguageBinding) {
-                    ForEach(LanguageOption.supported) { language in
+                    ForEach(LanguageOption.selectionOptions) { language in
                         Text(language.localizedTitle).tag(language)
                     }
                 }
@@ -361,7 +361,7 @@ struct ConsoleBarView: View {
 
             if !session.isTranscribeOnlyMode {
                 Picker(AppText.to, selection: targetLanguageBinding) {
-                    ForEach(LanguageOption.supported.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
+                    ForEach(LanguageOption.selectionOptions.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
                         Text(language.localizedTitle).tag(language)
                     }
                 }
@@ -501,7 +501,7 @@ struct ConsoleBarView: View {
                 } else {
                     if !usesAutomaticSource {
                         Picker(AppText.from, selection: sourceLanguageBinding) {
-                            ForEach(LanguageOption.supported) { language in
+                            ForEach(LanguageOption.selectionOptions) { language in
                                 Text(language.localizedTitle).tag(language)
                             }
                         }
@@ -510,7 +510,7 @@ struct ConsoleBarView: View {
                     }
                     if !session.isTranscribeOnlyMode {
                         Picker(AppText.to, selection: targetLanguageBinding) {
-                            ForEach(LanguageOption.supported.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
+                            ForEach(LanguageOption.selectionOptions.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
                                 Text(language.localizedTitle).tag(language)
                             }
                         }

@@ -403,18 +403,14 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
     }
 
     static func installedSupportedLanguages(from languages: [LanguageOption]) async -> [LanguageOption] {
-        guard SpeechTranscriber.isAvailable else { return [] }
-
         let maximumLanguageCount = max(1, AssetInventory.maximumReservedLocales)
         var installedLanguages: [LanguageOption] = []
         for language in languages {
             guard installedLanguages.count < maximumLanguageCount else { break }
-            guard let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: language.locale) else {
+            guard let transcriber = await AppleLocalSpeechModule.resolve(for: language.locale) else {
                 continue
             }
-
-            let transcriber = SpeechTranscriber(locale: supportedLocale, preset: .progressiveTranscription)
-            switch await AssetInventory.status(forModules: [transcriber]) {
+            switch await AssetInventory.status(forModules: [transcriber.module]) {
             case .installed:
                 installedLanguages.append(language)
             case .downloading, .supported, .unsupported:
@@ -447,16 +443,16 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
             let uniqueLanguages = languages.filter { language in
                 seenLanguageIDs.insert(language.id).inserted
             }
-            var transcribers: [(language: LanguageOption, transcriber: SpeechTranscriber)] = []
+            var transcribers: [(language: LanguageOption, transcriber: AppleLocalSpeechModule)] = []
             for language in uniqueLanguages {
                 try Task.checkCancellation()
-                guard let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: language.locale) else {
+                guard let transcriber = await AppleLocalSpeechModule.resolve(for: language.locale) else {
                     throw SpeechError.recognizerUnavailable
                 }
                 try Task.checkCancellation()
 
                 _ = try await assetReservationCoordinator.reserve(
-                    locale: supportedLocale
+                    locale: transcriber.locale
                 ) { [weak self] reservation in
                     guard let self else { return false }
                     return claimAssetReservation(
@@ -467,15 +463,10 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
                 try Task.checkCancellation()
                 transcribers.append((
                     language: language,
-                    transcriber: SpeechTranscriber(
-                        locale: supportedLocale,
-                        transcriptionOptions: [],
-                        reportingOptions: [.volatileResults, .fastResults],
-                        attributeOptions: [.transcriptionConfidence]
-                    )
+                    transcriber: transcriber
                 ))
             }
-            let modules: [any SpeechModule] = transcribers.map(\.transcriber)
+            let modules: [any SpeechModule] = transcribers.map { $0.transcriber.module }
             let inputQueue: SpeechAnalyzerInputQueue<AnalyzerInput> = makeInputQueue(
                 bufferLimit: Self.analyzerInputBufferLimit
             )
@@ -525,14 +516,13 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
 
                 let resultTasks = transcribers.map { entry in
                     Task { [weak self] in
-                        var metadataBuilder = AppleSpeechRecognitionMetadataBuilder()
                         await producerStartGate.wait()
                         guard !Task.isCancelled else { return }
                         do {
-                            for try await result in entry.transcriber.results {
+                            try await entry.transcriber.consumeResults { [weak self] result, metadataBuilder in
                                 let text = String(result.text.characters)
                                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !text.isEmpty else { continue }
+                                guard !text.isEmpty else { return }
                                 if PipelineDiagnostics.isEnabled {
                                     PipelineDiagnostics.record("speech.result", values: [
                                         "characters": Double(text.count),

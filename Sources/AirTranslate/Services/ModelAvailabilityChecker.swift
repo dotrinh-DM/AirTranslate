@@ -90,17 +90,7 @@ enum ModelAvailabilityChecker {
     }
 
     private static func speechAvailability(for language: LanguageOption) async -> ModelAvailability {
-        guard SpeechTranscriber.isAvailable else {
-            return ModelAvailability(
-                state: .unavailable,
-                detail: AppText.speechModelAvailabilityDetail(
-                    source: language.localizedTitle,
-                    status: ModelAvailabilityState.unavailable.title
-                )
-            )
-        }
-
-        guard let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: language.locale) else {
+        guard let transcriber = await AppleLocalSpeechModule.resolve(for: language.locale) else {
             return ModelAvailability(
                 state: .unsupported,
                 detail: AppText.speechModelAvailabilityDetail(
@@ -110,8 +100,7 @@ enum ModelAvailabilityChecker {
             )
         }
 
-        let transcriber = SpeechTranscriber(locale: supportedLocale, preset: .progressiveTranscription)
-        let status = await AssetInventory.status(forModules: [transcriber])
+        let status = await AssetInventory.status(forModules: [transcriber.module])
 
         return ModelAvailability(
             state: availabilityState(for: status),
@@ -123,12 +112,11 @@ enum ModelAvailabilityChecker {
     }
 
     private static func downloadSpeechAssets(for language: LanguageOption) async throws {
-        guard let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: language.locale) else {
-            return
+        guard let transcriber = await AppleLocalSpeechModule.resolve(for: language.locale) else {
+            throw SpeechError.recognizerUnavailable
         }
 
-        let transcriber = SpeechTranscriber(locale: supportedLocale, preset: .progressiveTranscription)
-        guard let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else {
+        guard let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber.module]) else {
             return
         }
 

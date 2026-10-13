@@ -24,7 +24,10 @@ struct LanguageOption: Identifiable, Hashable, Sendable {
         vietnamese
     ]
 
-    static let selectionOptions: [LanguageOption] = [vietnamese] + supported.filter { $0 != vietnamese }
+    static let selectionOptions: [LanguageOption] =
+        [vietnamese] + supported.filter { $0.id == "ja-JP" }
+        + supported.filter { $0 != vietnamese && $0.id != "ja-JP" && $0 != korean }
+        + [korean]
 
     static func prioritizedAutoDetectionCandidates(
         sourceLanguage _: LanguageOption,

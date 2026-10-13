@@ -179,11 +179,12 @@ struct ConsoleBarView: View {
                 microphoneControl
             }
 
+            consoleDivider
+            languageControl
+
             if isCompact {
                 compactMenu
             } else {
-                consoleDivider
-                languageControl
                 outputControl
                 voiceControl
             }
@@ -330,7 +331,25 @@ struct ConsoleBarView: View {
             )
         } else {
             HStack(spacing: AirTranslateDesign.Spacing.xxs) {
-                languageMenu
+                if usesAutomaticSource {
+                    AirChip(
+                        text: AppText.autoDetectInput,
+                        systemImage: "globe",
+                        tint: AirTranslateDesign.Palette.textSecondary
+                    )
+                } else {
+                    QuickLanguageMenu(title: AppText.from, selection: sourceLanguageBinding,
+                                      options: LanguageOption.selectionOptions)
+                }
+
+                if !session.isTranscribeOnlyMode {
+                    Image(systemName: "arrow.right")
+                        .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    QuickLanguageMenu(title: AppText.to, selection: targetLanguageBinding,
+                                      options: LanguageOption.selectionOptions.filter {
+                                          usesAutomaticSource || $0 != session.sourceLanguage
+                                      })
+                }
                 if !session.isTranscribeOnlyMode {
                     Button {
                         guard isConfigurationAvailable else { return }
@@ -347,38 +366,6 @@ struct ConsoleBarView: View {
                 }
             }
         }
-    }
-
-    private var languageMenu: some View {
-        Menu {
-            if !usesAutomaticSource {
-                Picker(AppText.from, selection: sourceLanguageBinding) {
-                    ForEach(LanguageOption.selectionOptions) { language in
-                        Text(language.localizedTitle).tag(language)
-                    }
-                }
-            }
-
-            if !session.isTranscribeOnlyMode {
-                Picker(AppText.to, selection: targetLanguageBinding) {
-                    ForEach(LanguageOption.selectionOptions.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
-                        Text(language.localizedTitle).tag(language)
-                    }
-                }
-            }
-        } label: {
-            AirChip(
-                text: session.languageSummary,
-                systemImage: "globe",
-                tint: AirTranslateDesign.Palette.textPrimary
-            )
-        }
-        .menuIndicator(.hidden)
-        .airFocusRing(cornerRadius: 12)
-        .allowsHitTesting(isConfigurationAvailable)
-        .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-        .accessibilityLabel(AppText.languagePair)
-        .accessibilityValue(session.languageSummary)
     }
 
     @ViewBuilder
@@ -495,29 +482,6 @@ struct ConsoleBarView: View {
 
     private var compactMenu: some View {
         Menu {
-            Section(AppText.languages) {
-                if segmentedControlPresentation == .lockedSummary {
-                    Text(session.languageSummary)
-                } else {
-                    if !usesAutomaticSource {
-                        Picker(AppText.from, selection: sourceLanguageBinding) {
-                            ForEach(LanguageOption.selectionOptions) { language in
-                                Text(language.localizedTitle).tag(language)
-                            }
-                        }
-                    } else {
-                        Text(AppText.autoDetectInput)
-                    }
-                    if !session.isTranscribeOnlyMode {
-                        Picker(AppText.to, selection: targetLanguageBinding) {
-                            ForEach(LanguageOption.selectionOptions.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
-                                Text(language.localizedTitle).tag(language)
-                            }
-                        }
-                    }
-                }
-            }
-
             Section(AppText.output) {
                 if session.isUsingOpenAIRealtime {
                     Picker(AppText.outputMode, selection: liveOutputModeBinding) {

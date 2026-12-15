@@ -1,5 +1,11 @@
 # AirTranslate Version History
 
+## 1.15.0 - 2026-12-15
+
+- Added optional on-device speaker labels to Apple Mode with FluidAudio.
+- Grouped consecutive sentences by the same speaker in live and saved transcripts.
+- Added on-device Vietnamese transcription with an Apple dictation fallback.
+
 ## 1.14.2 - 2026-09-24
 
 ### Changed

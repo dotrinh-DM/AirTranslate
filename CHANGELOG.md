@@ -2,6 +2,13 @@
 
 All notable changes to AirTranslate are documented in this file.
 
+## 1.15.0 - 2026-12-15
+
+### Added
+
+- Apple Mode can label speakers locally with FluidAudio. AirTranslate assigns each completed sentence one speaker label and groups consecutive sentences from the same speaker into one turn.
+- Apple Mode supports on-device Vietnamese transcription, including an on-device dictation fallback when SpeechTranscriber is unavailable.
+
 ## 1.14.2 - 2026-09-24
 
 ### Changed

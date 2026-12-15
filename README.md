@@ -39,13 +39,20 @@ The **key-aware mode picker** shows unavailable providers in gray and provides a
 
 ## Download
 
-Latest public release: **v1.15.0**.
+Latest public release: **v1.14.1**.
 
-- [Download AirTranslate-1.15.0.zip](https://github.com/dotrinh-DM/AirTranslate/releases/download/v1.15.0/AirTranslate-1.15.0.zip)
-- [Download the SHA-256 checksum](https://github.com/dotrinh-DM/AirTranslate/releases/download/v1.15.0/AirTranslate-1.15.0.zip.sha256)
+- [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
+- [Download AirTranslate-1.14.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.14.2/AirTranslate-1.14.2.zip)
+- [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
 - [View release history](Release/VERSION-HISTORY.md)
 
-The open-source ZIP is ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). To verify the download, put both files in the same directory and run `shasum -a 256 -c AirTranslate-1.15.0.zip.sha256`.
+The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
+
+```bash
+shasum -a 256 AirTranslate.dmg
+cat AirTranslate.dmg.sha256
+```
+
 
 ## Real App
 

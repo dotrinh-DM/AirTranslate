@@ -129,6 +129,19 @@ struct SettingsView: View {
                 )
             }
 
+            if processingModeSelection.wrappedValue == .apple {
+                SettingsControlRow(
+                    title: SettingsCopy.speakerLabels,
+                    detail: SettingsCopy.appleSpeakerLabelsDetail,
+                    systemImage: "person.2"
+                ) {
+                    Toggle(SettingsCopy.speakerLabels, isOn: $session.isAppleSpeakerLabelsEnabled)
+                        .labelsHidden()
+                        .disabled(isSessionConfigurationLocked)
+                        .tint(AirTranslateDesign.Palette.accent)
+                }
+            }
+
             if processingModeSelection.wrappedValue == .gemini {
                 SettingsControlRow(
                     title: SettingsCopy.geminiLiveMode,
@@ -1205,6 +1218,12 @@ private enum SettingsCopy {
         korean: "화자 라벨",
         japanese: "話者ラベル",
         chineseSimplified: "说话人标签"
+    )
+    static let appleSpeakerLabelsDetail = AppText.localized(
+        english: "Separate speakers on this Mac using FluidAudio. The first session downloads the model.",
+        korean: "FluidAudio로 이 Mac에서 화자를 구분합니다. 첫 세션에서 모델을 다운로드합니다.",
+        japanese: "FluidAudioでMac上の話者を区別します。初回のセッションでモデルをダウンロードします。",
+        chineseSimplified: "在此 Mac 上使用 FluidAudio 区分说话人。首次会话会下载模型。"
     )
     static let speakerLabelsDetail = AppText.localized(
         english: "Labels turns as Speaker A, B… Turn off for lower-latency single-speaker transcription.",

@@ -26,14 +26,14 @@ enum AppleLocalSpeechModule: Sendable {
         }
     }
 
-    static func resolve(for locale: Locale) async -> AppleLocalSpeechModule? {
+    static func resolve(for locale: Locale, includesAudioTimeRange: Bool = false) async -> AppleLocalSpeechModule? {
         if SpeechTranscriber.isAvailable,
            let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
             return .speech(SpeechTranscriber(
                 locale: supported,
                 transcriptionOptions: [],
                 reportingOptions: [.volatileResults, .fastResults],
-                attributeOptions: [.transcriptionConfidence]
+                attributeOptions: includesAudioTimeRange ? [.transcriptionConfidence, .audioTimeRange] : [.transcriptionConfidence]
             ), supported)
         }
 
@@ -47,22 +47,22 @@ enum AppleLocalSpeechModule: Sendable {
             contentHints: [],
             transcriptionOptions: [.punctuation],
             reportingOptions: [.volatileResults, .frequentFinalization],
-            attributeOptions: [.transcriptionConfidence]
+            attributeOptions: includesAudioTimeRange ? [.transcriptionConfidence, .audioTimeRange] : [.transcriptionConfidence]
         ), supported)
     }
 
-    func consumeResults(_ receive: @Sendable (Result, inout AppleSpeechRecognitionMetadataBuilder) -> Void) async throws {
+    func consumeResults(_ receive: @Sendable (Result, inout AppleSpeechRecognitionMetadataBuilder) async -> Void) async throws {
         var metadataBuilder = AppleSpeechRecognitionMetadataBuilder()
         switch self {
         case .speech(let transcriber, _):
             for try await result in transcriber.results {
                 try Task.checkCancellation()
-                receive(Result(text: result.text, range: result.range, isFinal: result.isFinal), &metadataBuilder)
+                await receive(Result(text: result.text, range: result.range, isFinal: result.isFinal), &metadataBuilder)
             }
         case .dictation(let transcriber, _):
             for try await result in transcriber.results {
                 try Task.checkCancellation()
-                receive(Result(text: result.text, range: result.range, isFinal: result.isFinal), &metadataBuilder)
+                await receive(Result(text: result.text, range: result.range, isFinal: result.isFinal), &metadataBuilder)
             }
         }
     }

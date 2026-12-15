@@ -6,6 +6,35 @@ import Testing
 struct TranscriptPersistenceTests {
     @Test
     @MainActor
+    func mergesConsecutiveAppleSpeakerSentencesAndSavesOneLinePerTurn() throws {
+        let (session, directory, defaults, suiteName) = try makeSession()
+        defer { cleanup(directory: directory, defaults: defaults, suiteName: suiteName) }
+        session.useTranscribeOnlyMode()
+        session.isTranscriptPersistenceEnabled = true
+        session.isRunning = true
+        let language = session.sourceLanguage
+
+        session.appendAppleSpeakerTurns([.init(text: "Xin", speaker: nil)], language: language, isFinal: false)
+        session.appendAppleSpeakerTurns([.init(text: "Xin chào.", speaker: 1)], language: language, isFinal: true)
+        let firstTurnID = session.lines[0].id
+        session.appendAppleSpeakerTurns([.init(text: "Bắt đầu", speaker: nil)], language: language, isFinal: false)
+        session.appendAppleSpeakerTurns([
+            .init(text: "Bắt đầu nhé.", speaker: 1),
+            .init(text: "Tôi nghe rõ.", speaker: 2),
+            .init(text: "Tốt quá.", speaker: 1)
+        ], language: language, isFinal: true)
+        session.appendAppleSpeakerTurns([.init(text: "Chưa xong", speaker: nil)], language: language, isFinal: false)
+
+        #expect(session.lines.map(\.speakerLabel) == ["1", "2", "1", nil])
+        #expect(session.lines[0].id == firstTurnID)
+        session.stop()
+        let saved = try #require(transcriptFiles(in: directory).first)
+        let text = try String(contentsOf: saved, encoding: .utf8)
+        #expect(text == "\(AppText.speakerLabel("1")): Xin chào. Bắt đầu nhé.\n\(AppText.speakerLabel("2")): Tôi nghe rõ.\n\(AppText.speakerLabel("1")): Tốt quá.")
+    }
+
+    @Test
+    @MainActor
     func transcriptPersistenceIsOffByDefaultAndOptInPersists() throws {
         let (session, directory, defaults, suiteName) = try makeSession()
         defer { cleanup(directory: directory, defaults: defaults, suiteName: suiteName) }

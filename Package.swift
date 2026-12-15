@@ -10,11 +10,14 @@ let package = Package(
     products: [
         .executable(name: "AirTranslate", targets: ["AirTranslate"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["Diarizer"])
+    ],
     targets: [
         .target(name: "AirTranslateCore"),
         .executableTarget(
             name: "AirTranslate",
-            dependencies: ["AirTranslateCore"],
+            dependencies: ["AirTranslateCore", .product(name: "FluidAudio", package: "FluidAudio")],
             linkerSettings: [
                 .linkedFramework("AVFAudio"),
                 .linkedFramework("AudioToolbox"),

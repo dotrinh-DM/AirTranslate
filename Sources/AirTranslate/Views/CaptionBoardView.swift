@@ -231,7 +231,7 @@ private struct CaptionLineView: View, Equatable {
                     systemImage: "person.fill",
                     tint: AirTranslateDesign.Palette.accent
                 )
-                .frame(width: 72, alignment: .leading)
+                .frame(minWidth: 72, alignment: .leading)
                 .accessibilityLabel(AppText.speakerLabel(speakerLabel))
             }
 

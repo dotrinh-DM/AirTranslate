@@ -127,6 +127,12 @@ enum AppText {
         japanese: "音声出力をオフ",
         chineseSimplified: "关闭语音输出"
     )
+    static let loadingAppleSpeakerModel = localized(
+        english: "Preparing the on-device speaker model…",
+        korean: "기기 내 화자 모델을 준비하는 중…",
+        japanese: "オンデバイス話者モデルを準備中…",
+        chineseSimplified: "正在准备设备端说话人模型…"
+    )
     static let speakerLabelsOn = localized(
         english: "Speaker labels on",
         korean: "화자 라벨 켜짐",

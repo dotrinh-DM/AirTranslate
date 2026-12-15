@@ -87,6 +87,7 @@ private enum SettingsKey {
     static let grokTranscriptionModelID = "grokTranscriptionModelID"
     static let nariSourceAutoDetectionEnabled = "nariSourceAutoDetectionEnabled"
     static let grokSourceAutoDetectionEnabled = "grokSourceAutoDetectionEnabled"
+    static let appleSpeakerLabelsEnabled = "appleSpeakerLabelsEnabled"
     static let metaSpeakerLabelsEnabled = "metaSpeakerLabelsEnabled"
     static let isDubbingEnabled = "isDubbingEnabled"
     static let appleVoiceOutputEnabled = "appleVoiceOutputEnabled"
@@ -807,6 +808,9 @@ final class TranslationSessionStore {
             refreshModelAvailability()
         }
     }
+    var isAppleSpeakerLabelsEnabled = false {
+        didSet { persistSelectedSettings() }
+    }
     var isMetaSpeakerLabelsEnabled = true {
         didSet { persistSelectedSettings() }
     }
@@ -1036,6 +1040,7 @@ final class TranslationSessionStore {
     private var realtimeTranslationOnlyText = ""
     private var geminiLiveInputTranscriptText = ""
     private var geminiLiveOutputTranscriptText = ""
+    private var hasAppleSpeakerTurns = false
     private var metaActiveTurnID: Int32?
     private var metaTurnLineIDs: [Int32: UUID] = [:]
     private var metaTurnSpeakerLabels: [Int32: String] = [:]
@@ -3053,7 +3058,16 @@ final class TranslationSessionStore {
 
             let languages = await appleSpeechLanguages(for: configuration)
             try Task.checkCancellation()
-            try await candidate.start(languages: languages)
+            let speakerDiarizer: AppleSpeakerDiarizer?
+            if isAppleSpeakerLabelsEnabled {
+                statusMessage = AppText.loadingAppleSpeakerModel
+                speakerDiarizer = try await AppleSpeakerDiarizer.load()
+                try validatePipelineStart(generation: generation, configuration: configuration)
+                statusMessage = AppText.checkingSpeechPermission
+            } else {
+                speakerDiarizer = nil
+            }
+            try await candidate.start(languages: languages, speakerDiarizer: speakerDiarizer)
             try validatePipelineStart(generation: generation, configuration: configuration)
 
             stopCaptioners()
@@ -3831,6 +3845,7 @@ final class TranslationSessionStore {
         realtimeTranslationOnlyText = ""
         geminiLiveInputTranscriptText = ""
         geminiLiveOutputTranscriptText = ""
+        hasAppleSpeakerTurns = false
         metaActiveTurnID = nil
         metaTurnLineIDs = [:]
         metaTurnSpeakerLabels = [:]
@@ -3997,6 +4012,7 @@ final class TranslationSessionStore {
            let model = MetaTranscriptionModel(rawValue: modelID) {
             metaTranscriptionModel = model
         }
+        isAppleSpeakerLabelsEnabled = defaults.bool(forKey: SettingsKey.appleSpeakerLabelsEnabled)
         if defaults.object(forKey: SettingsKey.metaSpeakerLabelsEnabled) != nil {
             isMetaSpeakerLabelsEnabled = defaults.bool(forKey: SettingsKey.metaSpeakerLabelsEnabled)
         }
@@ -4209,6 +4225,7 @@ final class TranslationSessionStore {
         defaults.set(isGrokSourceAutoDetectionEnabled, forKey: SettingsKey.grokSourceAutoDetectionEnabled)
         defaults.set(nariTranscriptionModel.rawValue, forKey: SettingsKey.nariTranscriptionModelID)
         defaults.set(isNariSourceAutoDetectionEnabled, forKey: SettingsKey.nariSourceAutoDetectionEnabled)
+        defaults.set(isAppleSpeakerLabelsEnabled, forKey: SettingsKey.appleSpeakerLabelsEnabled)
         defaults.set(isMetaSpeakerLabelsEnabled, forKey: SettingsKey.metaSpeakerLabelsEnabled)
         defaults.set(isDubbingEnabled, forKey: SettingsKey.isDubbingEnabled)
         defaults.set(appleVoiceOutputEnabled, forKey: SettingsKey.appleVoiceOutputEnabled)
@@ -4446,6 +4463,14 @@ final class TranslationSessionStore {
                 activeAutosaveTranslatedText = translatedText
             }
         }
+        if hasAppleSpeakerTurns {
+            activeAutosaveSourceText = lines.filter(\.isFinal).map { appleSpeakerTranscriptText($0.sourceText, speaker: $0.speakerLabel) }
+                .joined(separator: "\n")
+            activeAutosaveTranslatedText = lines.filter {
+                $0.isFinal && $0.translatedSourceText == $0.sourceText && !$0.translatedText.isEmpty
+            }.map { appleSpeakerTranscriptText($0.translatedText, speaker: $0.speakerLabel) }
+                .joined(separator: "\n")
+        }
         if isUsingGrokSTT || isUsingNariSTT {
             activeAutosaveSourceText = isUsingGrokSTT ? grokSavedTranscriptText : nariSavedTranscriptText
             activeAutosaveTranslatedText = lines.filter {
@@ -4660,6 +4685,47 @@ final class TranslationSessionStore {
         }
 
         return String(sanitized.prefix(32))
+    }
+
+    private func appleSpeakerTranscriptText(_ text: String, speaker: String?) -> String {
+        speaker.map { "\(AppText.speakerLabel($0)): \(text)" } ?? text
+    }
+
+    func appendAppleSpeakerTurns(_ turns: [AppleSpeakerTurn], language: LanguageOption, isFinal: Bool) {
+        guard isRunning, !isPaused, language == sourceLanguage, !turns.isEmpty else { return }
+        hasAppleSpeakerTurns = true
+        let draft = lines.last.flatMap { $0.isFinal ? nil : $0 }
+        if draft != nil { lines.removeLast() }
+        for (index, turn) in turns.enumerated() {
+            let speaker = turn.speaker.map(String.init)
+            let continuing = lines.last.flatMap { line in
+                isFinal && line.isFinal && speaker != nil && line.speakerLabel == speaker ? line : nil
+            }
+            let previous = continuing ?? (index == 0 ? draft : nil)
+            let text = continuing.map { $0.sourceText + " " + turn.text } ?? turn.text
+            let line = CaptionLine(
+                id: previous?.id ?? UUID(),
+                sourceText: text,
+                translatedText: continuing?.translatedText ?? (isFinal && !isTranscribeOnlyMode ? AppText.translating : ""),
+                translatedSourceText: continuing?.translatedSourceText ?? "",
+                createdAt: previous?.createdAt ?? Date(),
+                isFinal: isFinal,
+                revision: (previous?.revision ?? 0) + 1,
+                speakerLabel: speaker,
+                usesLongSessionDisplay: usesLongSessionMode
+            )
+            if continuing != nil {
+                lines[lines.count - 1] = line
+                orderedTranslationRequests.removeAll { $0.line.id == line.id }
+            } else {
+                lines.append(line)
+            }
+            presentFloatingSourceText(text)
+            guard isFinal else { continue }
+            sourceLanguageByLineID[line.id] = language
+            stageTranscriptForSave(appleSpeakerTranscriptText(text, speaker: speaker))
+            requestTranslation(for: line, source: language, target: targetLanguage, preservesOrdering: true)
+        }
     }
 
     private func appendCaption(
@@ -6966,6 +7032,7 @@ final class TranslationSessionStore {
     ) {
         guard let index = lines.firstIndex(where: { $0.id == line.id }) else { return }
         let currentSourceText = lines[index].sourceText
+        guard !hasAppleSpeakerTurns || currentSourceText == sourceText else { return }
         if let appleIdentity {
             guard let currentIdentity = appleTranslationLineIdentity(for: line.id),
                   appleRecognitionTranslationPolicy.acceptsTranslationResult(
@@ -7017,7 +7084,11 @@ final class TranslationSessionStore {
         )
 
         updateFloatingTranslationPresentation(floatingTranslatedText, sourceText: sourceText)
-        speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: finalizesRequest, appleLineID: appleIdentity?.lineID)
+        speakTranslatedDeltaIfNeeded(
+            organizedTranslatedText,
+            isFinal: finalizesRequest,
+            appleLineID: hasAppleSpeakerTurns ? line.id : appleIdentity?.lineID
+        )
     }
 
     private func appleTranslationLineIdentity(for lineID: UUID) -> AppleTranslationLineIdentity? {
@@ -7038,6 +7109,7 @@ final class TranslationSessionStore {
             return
         }
         let currentSourceText = lines[index].sourceText
+        guard !hasAppleSpeakerTurns || currentSourceText == sourceText else { return }
         guard Self.isCompatibleLiveSource(current: currentSourceText, requested: sourceText) else {
             if lines[index].translatedText == AppText.translating {
                 let line = lines[index]
@@ -7689,6 +7761,18 @@ extension TranslationSessionStore: MicrophoneAudioCaptureDelegate {
 }
 
 extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
+    nonisolated func liveSpeechTranscriber(
+        _ transcriber: LiveSpeechTranscriber,
+        didRecognizeSpeakerTurns turns: [AppleSpeakerTurn],
+        language: LanguageOption,
+        isFinal: Bool
+    ) async {
+        await MainActor.run {
+            guard activeGeneration(for: transcriber, requiresRunning: true) != nil else { return }
+            appendAppleSpeakerTurns(turns, language: language, isFinal: isFinal)
+        }
+    }
+
     nonisolated func liveSpeechTranscriber(
         _ transcriber: LiveSpeechTranscriber,
         didRecognize text: String,

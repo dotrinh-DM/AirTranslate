@@ -100,6 +100,8 @@ final class SpeechAnalyzerInputQueue<Element: Sendable>: @unchecked Sendable {
 }
 
 protocol LiveSpeechTranscriberDelegate: AnyObject {
+    func liveSpeechTranscriber(_ transcriber: LiveSpeechTranscriber, didRecognizeSpeakerTurns turns: [AppleSpeakerTurn], language: LanguageOption, isFinal: Bool) async
+
     func liveSpeechTranscriber(
         _ transcriber: LiveSpeechTranscriber,
         didRecognize text: String,
@@ -133,6 +135,8 @@ protocol LiveSpeechTranscriberDelegate: AnyObject {
 }
 
 extension LiveSpeechTranscriberDelegate {
+    func liveSpeechTranscriber(_ transcriber: LiveSpeechTranscriber, didRecognizeSpeakerTurns turns: [AppleSpeakerTurn], language: LanguageOption, isFinal: Bool) async {}
+
     func liveSpeechTranscriber(
         _ transcriber: LiveSpeechTranscriber,
         didRecognize text: String,
@@ -370,6 +374,7 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
         channels: 1,
         interleaved: false
     )!
+    private var speakerDiarizer: AppleSpeakerDiarizer?
     private var analyzer: SpeechAnalyzer?
     private var inputQueue: SpeechAnalyzerInputQueue<AnalyzerInput>?
     private var analyzeTask: Task<Void, Never>?
@@ -423,7 +428,7 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
         return installedLanguages
     }
 
-    func start(languages: [LanguageOption]) async throws {
+    func start(languages: [LanguageOption], speakerDiarizer: AppleSpeakerDiarizer? = nil) async throws {
         let lifecycleTransition = takeLifecycleTransition()
         let lifecycleGeneration = lifecycleTransition.generation
         await lifecycleTransition.cleanupTask.value
@@ -446,7 +451,9 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
             var transcribers: [(language: LanguageOption, transcriber: AppleLocalSpeechModule)] = []
             for language in uniqueLanguages {
                 try Task.checkCancellation()
-                guard let transcriber = await AppleLocalSpeechModule.resolve(for: language.locale) else {
+                guard let transcriber = await AppleLocalSpeechModule.resolve(
+                    for: language.locale, includesAudioTimeRange: speakerDiarizer != nil
+                ) else {
                     throw SpeechError.recognizerUnavailable
                 }
                 try Task.checkCancellation()
@@ -483,6 +490,7 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
                 }
                 self.inputQueue = inputQueue
                 self.analyzer = analyzer
+                self.speakerDiarizer = speakerDiarizer
                 return true
             }
             guard didPublishPreparationResources else {
@@ -532,6 +540,16 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
                                     ])
                                 }
                                 guard let self else { return }
+                                if let speakerDiarizer {
+                                    let turns = result.isFinal
+                                        ? await speakerDiarizer.turns(text: result.text, range: result.range)
+                                        : [AppleSpeakerTurn(text: text, speaker: nil)]
+                                    guard !Task.isCancelled else { return }
+                                    await self.delegate?.liveSpeechTranscriber(
+                                        self, didRecognizeSpeakerTurns: turns, language: entry.language, isFinal: result.isFinal
+                                    )
+                                    return
+                                }
                                 let metadata = metadataBuilder.metadata(
                                     sourceText: text,
                                     language: entry.language,
@@ -634,12 +652,17 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
         stateLock.lock()
         let isPaused = isPaused
         let inputQueue = inputQueue
+        let speakerDiarizer = speakerDiarizer
         stateLock.unlock()
 
         guard !isPaused, let inputQueue else { return }
 
         conversionLock.lock()
         let pcmBuffer = pcmBuffer(from: sampleBuffer)
+        if let pcmBuffer {
+            speakerDiarizer?.append(pcmBuffer)
+            inputQueue.yield(AnalyzerInput(buffer: pcmBuffer))
+        }
         conversionLock.unlock()
 
         guard let pcmBuffer else {
@@ -652,7 +675,6 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
                 "capture_time": CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
             ])
         }
-        inputQueue.yield(AnalyzerInput(buffer: pcmBuffer))
     }
 
     func setPaused(_ isPaused: Bool) {
@@ -708,6 +730,7 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
                 assetReservations: assetReservations
             )
             inputQueue = nil
+            speakerDiarizer = nil
             analyzer = nil
             analyzeTask = nil
             resultTasks = []
